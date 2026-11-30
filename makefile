@@ -4,7 +4,7 @@ VERSION := $(shell grep -Eo '(v[0-9]+[\.][0-9]+[\.][0-9]+([-a-zA-Z0-9]*)?)' vers
 .PHONY: build docker release
 
 build:
-	go fmt ./...
+	go fmt .
 	@mkdir -p ./bin/
 	go build -o ./bin/bankcron github.com/moov-io/bankcron
 
