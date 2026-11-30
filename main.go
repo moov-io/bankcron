@@ -75,7 +75,7 @@ func (r *runner) run() int {
 
 	r.logger.Info().Logf("running %s", name)
 
-	cmd := exec.Command(name, args...) //nolint:gosec
+	cmd := exec.Command(name, args...)
 	if r.stdin != nil {
 		cmd.Stdin = r.stdin
 	} else {
