@@ -17,6 +17,4 @@ LABEL version=$VERSION
 
 COPY --from=builder /opt/app-root/src/bin/bankcron /bin/bankcron
 
-EXPOSE 8080
-EXPOSE 9090
 ENTRYPOINT ["/bin/bankcron"]

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -204,4 +206,55 @@ func TestHelperProcess(t *testing.T) {
 
 func helperArgs(stdout, stderr string, exit int) []string {
 	return []string{os.Args[0], "-test.run=TestHelperProcess", "--", stdout, stderr, strconv.Itoa(exit)}
+}
+
+func TestParseCLI(t *testing.T) {
+	tests := []struct {
+		name       string
+		in         []string
+		wantAction cliAction
+		wantArgs   []string
+	}{
+		{name: "no args", in: nil, wantAction: cliRun, wantArgs: nil},
+		{name: "--help", in: []string{"--help"}, wantAction: cliHelp, wantArgs: nil},
+		{name: "-h", in: []string{"-h"}, wantAction: cliHelp, wantArgs: nil},
+		{name: "--version", in: []string{"--version"}, wantAction: cliVersion, wantArgs: nil},
+		{name: "-version", in: []string{"-version"}, wantAction: cliVersion, wantArgs: nil},
+		{name: "command", in: []string{"curl", "-L", "https://moov.io"}, wantAction: cliRun, wantArgs: []string{"curl", "-L", "https://moov.io"}},
+		{name: "strips -- then runs", in: []string{"--", "curl", "-L", "https://moov.io"}, wantAction: cliRun, wantArgs: []string{"curl", "-L", "https://moov.io"}},
+		{name: "-- --help is a command", in: []string{"--", "--help"}, wantAction: cliRun, wantArgs: []string{"--help"}},
+		{name: "--help before command is help", in: []string{"--help", "curl"}, wantAction: cliHelp, wantArgs: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			action, args := parseCLI(tt.in)
+			require.Equal(t, tt.wantAction, action)
+			require.Equal(t, tt.wantArgs, args)
+		})
+	}
+}
+
+func TestHelpAndVersionFlags(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bankcron-flags-test")
+	cmd := exec.Command("go", "build", "-ldflags", "-X main.Version=v9.9.9-flags", "-o", bin, ".")
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+
+	t.Run("version", func(t *testing.T) {
+		run := exec.Command(bin, "--version")
+		run.Env = append(os.Environ(), "TZ=Bad/Zone")
+		got, err := run.CombinedOutput()
+		require.NoError(t, err)
+		require.Equal(t, "v9.9.9-flags\n", string(got))
+	})
+
+	t.Run("help", func(t *testing.T) {
+		run := exec.Command(bin, "--help")
+		got, err := run.CombinedOutput()
+		require.NoError(t, err)
+		require.Contains(t, string(got), "Usage:")
+		require.Contains(t, string(got), "bankcron --version")
+		require.NotContains(t, string(got), "starting bankcron")
+	})
 }

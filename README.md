@@ -12,7 +12,7 @@
 [![Go Report Card](https://goreportcard.com/badge/github.com/moov-io/bankcron)](https://goreportcard.com/report/github.com/moov-io/bankcron)
 [![Repo Size](https://img.shields.io/github/languages/code-size/moov-io/bankcron?label=project%20size)](https://github.com/moov-io/bankcron)
 [![Apache 2 License](https://img.shields.io/badge/license-Apache2-blue.svg)](https://raw.githubusercontent.com/moov-io/bankcron/master/LICENSE)
-[![Slack Channel](https://slack.moov.io/badge.svg?bg=e01563&fgColor=fffff)](https://slack.moov.io/)
+[![Slack Channel](https://img.shields.io/badge/Slack-Moov-e01563?logo=slack)](https://slack.moov.io/)
 [![Docker Pulls](https://img.shields.io/docker/pulls/moov/bankcron)](https://hub.docker.com/r/moov/bankcron)
 [![GitHub Stars](https://img.shields.io/github/stars/moov-io/bankcron)](https://github.com/moov-io/bankcron)
 [![Twitter](https://img.shields.io/twitter/follow/moov?style=social)](https://twitter.com/moov?lang=en)
@@ -26,6 +26,14 @@ Moov's mission is to give developers an easy way to create and integrate bank pr
 
 - [Project status](#project-status)
 - [Usage](#usage)
+  - [Install](#install)
+  - [Command line](#command-line)
+  - [Docker](#docker)
+  - [Kubernetes CronJob](#kubernetes-cronjob)
+  - [crontab](#crontab)
+  - [Output and exit codes](#output-and-exit-codes)
+  - [Banking days and timezones](#banking-days-and-timezones)
+- [Configuration settings](#configuration-settings)
 - [Getting help](#getting-help)
 - [Supported and tested platforms](#supported-and-tested-platforms)
 - [Contributing](#contributing)
@@ -36,29 +44,95 @@ bankcron is used in production at Moov. Please star the project if you are inter
 
 ## Usage
 
-bankcron is designed to be used in server environments such as Kubernetes or cronjobs.
+bankcron wraps a command and runs it only on Federal Reserve banking days. It is designed for Kubernetes CronJobs and crontab entries.
 
-### Docker
+### Install
 
-We publish a [public Docker image `moov/bankcron`](https://hub.docker.com/r/moov/bankcron/) from Docker Hub and [OpenShift](https://quay.io/repository/moov/bankcron?tab=tags) published as `quay.io/moov/bankcron`.
+Install the latest release with Go 1.26 or newer:
 
-Pull & start the Docker image:
 ```
-docker run moov/bankcron:latest -- curl -v -L https://moov.io
-
-<!doctype html>
-...
+go install github.com/moov-io/bankcron@latest
 ```
 
-### Command Line
+Or download a release archive for your platform from the [GitHub releases](https://github.com/moov-io/bankcron/releases) page. v0.4.1 and later use the archive name `bankcron_<version>_<os>_<arch>.tar.gz`.
 
-You can [download the latest release](https://github.com/moov-io/bankcron/releases) for your platform.
+Linux amd64 example:
+
+```
+VERSION=0.4.1
+curl -sSL "https://github.com/moov-io/bankcron/releases/download/v${VERSION}/bankcron_${VERSION}_linux_amd64.tar.gz" | tar -xz
+sudo mv bankcron /usr/local/bin/
+```
+
+### Command line
 
 ```
 $ bankcron curl -v -L https://moov.io
 
 <!doctype html>
 ...
+```
+
+`bankcron --help` prints usage. `bankcron --version` prints the version.
+
+### Docker
+
+We publish a [public Docker image `moov/bankcron`](https://hub.docker.com/r/moov/bankcron/) from Docker Hub and [OpenShift](https://quay.io/repository/moov/bankcron?tab=tags) published as `quay.io/moov/bankcron`.
+
+The image is a runtime image. The entrypoint is `/bin/bankcron`. It includes a shell, curl, and tzdata, so you can wrap curl directly:
+
+```
+docker run --rm -e TZ=America/Chicago moov/bankcron:latest -- curl -v -L https://moov.io
+
+<!doctype html>
+...
+```
+
+A leading `--` after the image name is optional. bankcron removes it before it runs the command.
+
+To wrap a different binary, copy it into a derived image or mount it into the container:
+
+```
+FROM moov/bankcron:latest
+COPY my-job /usr/local/bin/my-job
+```
+
+```
+docker run --rm -e TZ=America/Chicago -v $PWD/my-job:/usr/local/bin/my-job moov/bankcron:latest -- my-job
+```
+
+### Kubernetes CronJob
+
+```yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: example-banking-day-job
+spec:
+  schedule: "0 8 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: job
+              image: moov/bankcron:v0.4.1
+              args: ["curl", "-sS", "-L", "https://moov.io"]
+              env:
+                - name: TZ
+                  value: America/Chicago
+```
+
+The schedule can run every calendar day. On weekends and Federal Reserve holidays, bankcron logs that it is skipping and exits 0, so the CronJob succeeds without running the command.
+
+### crontab
+
+```
+# Run at 08:00 America/Chicago every calendar day.
+# bankcron exits 0 on non-banking days and does not run the job.
+0 8 * * * TZ=America/Chicago /usr/local/bin/bankcron /path/to/job
 ```
 
 ### Output and exit codes
@@ -73,12 +147,18 @@ Exit codes:
 
 This is a behavior change. Earlier releases buffered the command's stdout and wrote it as one log field on stderr, sent the command's stderr to stdout, discarded stdout when the command failed, and exited `1` for every command failure.
 
+### Banking days and timezones
+
+A banking day is a weekday that is not a US Federal Reserve Bank holiday. bankcron uses [moov-io/base](https://github.com/moov-io/base) (and [rickar/cal](https://github.com/rickar/cal)) for this calendar. Weekends are not banking days. When a holiday falls on Saturday, Federal Reserve Banks stay open the preceding Friday. When a holiday falls on Sunday, they are closed the following Monday. See the [Federal Reserve holiday schedule](https://www.frbservices.org/about/holiday-schedules/).
+
+The default timezone is UTC. Set `TZ` to the IANA timezone where you want the banking day evaluated (for example `America/Chicago` or `America/New_York`). This matters at day boundaries: a Friday 19:00 America/Chicago run is Saturday 01:00 UTC, so with the default timezone the job is skipped.
+
 ## Configuration settings
 
 | Environmental Variable | Description | Default |
 |-----|-----|-----|
 | `LOG_FORMAT` | Format for logging lines to be written as. | Options: `json`, `plain` - Default: `plain` |
-| `TZ` | IANA timezone location for determining banking day. Example: `America/New_York` |
+| `TZ` | IANA timezone location used to decide the banking day. Example: `America/Chicago`. | `UTC` |
 
 ## Getting help
 
@@ -90,16 +170,19 @@ Twitter [@moov](https://twitter.com/moov)	| You can follow Moov.io's Twitter fee
 
 ## Supported and tested platforms
 
-- 64-bit Linux (Ubuntu, Debian), macOS, and Windows
-- Raspberry Pi
+Release archives are published for:
 
-Note: 32-bit platforms have known issues and are not supported.
+- Linux: amd64, arm64, and 386
+- macOS: amd64 and arm64
+- Windows: amd64, arm64, and 386
+
+linux/arm64 covers 64-bit Raspberry Pi and other 64-bit ARM hosts. The release does not include 32-bit ARM (armv6 or armv7) builds.
 
 ## Contributing
 
 Yes please! Please review our [Contributing guide](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md) to get started! Check out our [issues for first time contributors](https://github.com/moov-io/bankcron/contribute) for something to help out with.
 
-This project uses [Go Modules](https://go.dev/blog/using-go-modules) and Go v1.18 or newer. See [Golang's install instructions](https://golang.org/doc/install) for help setting up Go. You can download the source code and we offer [tagged and released versions](https://github.com/moov-io/bankcron/releases/latest) as well. We highly recommend you use a tagged release for production.
+This project uses [Go Modules](https://go.dev/blog/using-go-modules) and Go 1.26 or newer. See [Golang's install instructions](https://go.dev/doc/install) for help setting up Go. You can download the source code and we offer [tagged and released versions](https://github.com/moov-io/bankcron/releases/latest) as well. We highly recommend you use a tagged release for production.
 
 ## License
 

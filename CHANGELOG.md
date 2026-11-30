@@ -1,3 +1,19 @@
+## v0.4.1 (Released 2026-03-02)
+
+BUILD
+
+- build: switch to goreleaser
+
+## v0.4.0 (Released 2026-03-02)
+
+BUILD
+
+- chore(deps): update alpine docker tag to v3.23
+- chore(deps): update Go to 1.25
+- fix(deps): update module github.com/moov-io/base to v0.61.1
+- fix(deps): update module github.com/stretchr/testify to v1.11.1
+- chore(deps): update GitHub Actions
+
 ## v0.3.3 (Released 2024-04-05)
 
 BUILD

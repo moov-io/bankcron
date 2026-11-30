@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -10,7 +11,57 @@ import (
 	"github.com/moov-io/base/log"
 )
 
+const usageText = `bankcron runs a command only on Federal Reserve banking days.
+
+Usage:
+  bankcron [--] command [args...]
+  bankcron --help
+  bankcron --version
+
+Exit codes:
+  0  the command succeeded, or today is not a banking day
+  1  bankcron failed (no command, invalid TZ, or the command could not be started)
+  N  the command exited with status N
+
+The default timezone is UTC. Set TZ to an IANA timezone (for example
+America/Chicago) to choose the location used to decide the banking day.
+
+The moov/bankcron image includes bankcron, a shell, curl, and tzdata.
+`
+
+type cliAction int
+
+const (
+	cliRun cliAction = iota
+	cliHelp
+	cliVersion
+)
+
+func parseCLI(args []string) (cliAction, []string) {
+	if len(args) == 0 {
+		return cliRun, args
+	}
+	switch args[0] {
+	case "--help", "-h":
+		return cliHelp, nil
+	case "--version", "-version":
+		return cliVersion, nil
+	default:
+		return cliRun, commandArgs(args)
+	}
+}
+
 func main() {
+	action, args := parseCLI(os.Args[1:])
+	switch action {
+	case cliHelp:
+		fmt.Fprint(os.Stdout, usageText)
+		os.Exit(0)
+	case cliVersion:
+		fmt.Println(currentVersion())
+		os.Exit(0)
+	}
+
 	logger := log.NewDefaultLogger()
 
 	location := time.UTC
@@ -31,7 +82,7 @@ func main() {
 	rr := &runner{
 		logger: logger,
 		now:    base.Now(location),
-		args:   commandArgs(os.Args[1:]),
+		args:   args,
 	}
 	os.Exit(rr.run())
 }
