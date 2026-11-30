@@ -1,9 +1,10 @@
 FROM golang:1.27-alpine as builder
+ARG VERSION=devel
 WORKDIR /go/src/github.com/moov-io/bankcron
 RUN apk add -U git make
 RUN adduser -D -g '' --shell /bin/false moov
 COPY . .
-RUN make build
+RUN make build VERSION=${VERSION}
 USER moov
 
 FROM alpine:3.24

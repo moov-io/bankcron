@@ -26,7 +26,7 @@ func main() {
 	logger = logger.Info().With(log.Fields{
 		"location": log.String(location.String()),
 	})
-	logger.Logf("starting bankcron %s", Version)
+	logger.Logf("starting bankcron %s", currentVersion())
 
 	rr := &runner{
 		logger: logger,
