@@ -1,0 +1,14 @@
+bankcron
+Copyright 2021-2026 The Moov Authors
+
+This product includes software developed at The Moov Authors and
+third-party software developed by the licenses listed below.
+
+=========================================================================
+
+github.com/moov-io/base                Apache-2.0
+github.com/stretchr/testify            MIT
+github.com/rickar/cal/v2               BSD-3-Clause
+github.com/go-kit/log                  MIT
+
+=========================================================================
