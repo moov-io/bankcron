@@ -30,13 +30,23 @@ func main() {
 	rr := &runner{
 		logger: logger,
 		now:    base.Now(location),
-		args:   os.Args[1:],
+		args:   commandArgs(os.Args[1:]),
 	}
 	output, err := rr.run()
 	if err != nil {
 		os.Exit(1)
 	}
 	logger.Log(string(output))
+}
+
+// commandArgs returns the wrapped command and its arguments.
+// A leading "--" is removed so Docker-style invocations work
+// (for example, "docker run moov/bankcron -- curl ...").
+func commandArgs(args []string) []string {
+	if len(args) > 0 && args[0] == "--" {
+		return args[1:]
+	}
+	return args
 }
 
 type runner struct {
