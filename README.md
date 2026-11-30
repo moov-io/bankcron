@@ -61,6 +61,18 @@ $ bankcron curl -v -L https://moov.io
 ...
 ```
 
+### Output and exit codes
+
+bankcron writes its own log lines (startup, skip, and errors) to stderr. The wrapped command's stdin, stdout, and stderr are connected to bankcron's stdin, stdout, and stderr and are streamed while the command runs.
+
+Exit codes:
+
+- `0` — the command succeeded, or today is not a banking day (bankcron logs `skipping since it's not a banking day` and does not run the command)
+- `1` — bankcron itself failed (for example, no command was given, `TZ` is invalid, or the command could not be started)
+- `N` — the command exited with status `N`
+
+This is a behavior change. Earlier releases buffered the command's stdout and wrote it as one log field on stderr, sent the command's stderr to stdout, discarded stdout when the command failed, and exited `1` for every command failure.
+
 ## Configuration settings
 
 | Environmental Variable | Description | Default |

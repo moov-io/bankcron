@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"time"
@@ -32,11 +33,7 @@ func main() {
 		now:    base.Now(location),
 		args:   commandArgs(os.Args[1:]),
 	}
-	output, err := rr.run()
-	if err != nil {
-		os.Exit(1)
-	}
-	logger.Log(string(output))
+	os.Exit(rr.run())
 }
 
 // commandArgs returns the wrapped command and its arguments.
@@ -53,34 +50,58 @@ type runner struct {
 	logger log.Logger
 	now    base.Time
 	args   []string
+	stdin  io.Reader
+	stdout io.Writer
+	stderr io.Writer
+	env    []string
 }
 
-func (r *runner) run() ([]byte, error) {
+func (r *runner) run() int {
 	if !r.now.IsBankingDay() {
 		r.logger.Info().Log("skipping since it's not a banking day")
-		return nil, nil
+		return 0
 	}
-
-	var name string
-	var args []string
 
 	if len(r.args) < 1 {
-		return nil, r.logger.Error().LogErrorf("no command specified").Err()
-	} else {
-		name = r.args[0]
+		r.logger.Error().LogErrorf("no command specified")
+		return 1
 	}
+
+	name := r.args[0]
+	var args []string
 	if len(r.args) > 1 {
 		args = r.args[1:]
 	}
 
 	r.logger.Info().Logf("running %s", name)
 
-	cmd := exec.Command(name, args...)
-	cmd.Stderr = os.Stdout
-
-	output, err := cmd.Output()
-	if err != nil {
-		return nil, r.logger.Error().LogErrorf("problem running %s: %v", name, err).Err()
+	cmd := exec.Command(name, args...) //nolint:gosec
+	if r.stdin != nil {
+		cmd.Stdin = r.stdin
+	} else {
+		cmd.Stdin = os.Stdin
 	}
-	return output, nil
+	if r.stdout != nil {
+		cmd.Stdout = r.stdout
+	} else {
+		cmd.Stdout = os.Stdout
+	}
+	if r.stderr != nil {
+		cmd.Stderr = r.stderr
+	} else {
+		cmd.Stderr = os.Stderr
+	}
+	if r.env != nil {
+		cmd.Env = append(os.Environ(), r.env...)
+	}
+
+	err := cmd.Run()
+	if err != nil {
+		r.logger.Error().LogErrorf("problem running %s: %v", name, err)
+		if exitErr, ok := err.(*exec.ExitError); ok {
+			return exitErr.ExitCode()
+		}
+		return 1
+	}
+	return 0
 }
