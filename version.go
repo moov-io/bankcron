@@ -17,5 +17,27 @@
 
 package main
 
-// Version Number
-const Version = "v0.3.2"
+import "runtime/debug"
+
+// Version is the bankcron version. goreleaser and the makefile set it
+// at link time with -X main.Version=<git tag>. When it is empty, the
+// module version from go install or a local build is used.
+var Version string
+
+func currentVersion() string {
+	if Version != "" {
+		return Version
+	}
+	return versionFromBuildInfo()
+}
+
+func versionFromBuildInfo() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "devel"
+	}
+	if v := info.Main.Version; v != "" && v != "(devel)" {
+		return v
+	}
+	return "devel"
+}
