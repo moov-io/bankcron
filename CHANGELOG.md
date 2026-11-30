@@ -1,3 +1,23 @@
+## Unreleased
+
+BUG FIXES
+
+- fix: strip a leading `--` before the command
+- fix: pass the command stdin, stdout and stderr to the bankcron process streams, and stream the output while the command runs. bankcron writes only its own log lines. This changes the log shape. Earlier releases wrote the command stdout as one log field on stderr and sent the command stderr to stdout.
+- fix: when the command returns `*exec.ExitError`, exit with the command exit code. Other errors still exit 1. A skip on a non-banking day still exits 0.
+- fix: set `Version` with `-X main.Version` from the git tag. Image tags come from `git describe`.
+
+IMPROVEMENTS
+
+- feat: add `--help` and `--version`
+- docs: add the Apache 2.0 LICENSE and NOTICE files
+- docs: record the default timezone (UTC), the banking-day rules, skip semantics, CronJob and crontab examples, and that the moov/bankcron image is a runtime image
+- docs: require Go 1.26 or newer, fix broken links, and remove unused `EXPOSE` ports and the unused `zoneinfo.zip` copy
+
+BUILD
+
+- build: run `go fmt .` only, so the OpenShift image can build
+
 ## v0.4.1 (Released 2026-03-02)
 
 BUILD
