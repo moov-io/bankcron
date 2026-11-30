@@ -4,7 +4,7 @@ VERSION := $(shell git describe --tags --exact-match 2>/dev/null || git describe
 .PHONY: build docker release
 
 build:
-	go fmt ./...
+	go fmt .
 	@mkdir -p ./bin/
 	go build -ldflags "-X main.Version=$(VERSION)" -o ./bin/bankcron github.com/moov-io/bankcron
 
