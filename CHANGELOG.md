@@ -1,4 +1,4 @@
-## Unreleased
+## v0.5.0 (Released 2026-12-02)
 
 BUG FIXES
 
@@ -17,6 +17,7 @@ IMPROVEMENTS
 BUILD
 
 - build: run `go fmt .` only, so the OpenShift image can build
+- Update the Go dependencies to their latest versions, including moov-io/base v0.68.4
 
 ## v0.4.1 (Released 2026-03-02)
 
