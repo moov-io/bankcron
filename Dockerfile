@@ -7,7 +7,7 @@ COPY . .
 RUN make build VERSION=${VERSION}
 USER moov
 
-FROM alpine:3.24
+FROM alpine:3.25
 LABEL maintainer="Moov <oss@moov.io>"
 
 RUN apk add -U curl tzdata
