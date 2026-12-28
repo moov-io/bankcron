@@ -1,3 +1,33 @@
+## Unreleased
+
+BUG FIXES
+
+- fix: embed the IANA timezone database (`time/tzdata`) so non-UTC `TZ` values work without system zoneinfo files
+
+## v0.5.3 (Released 2026-12-22)
+
+BUILD
+
+- fix(deps): update module github.com/moov-io/base to v0.69.3 (#166)
+- build(deps): bump the github-actions group with 2 updates (#165)
+- fix(deps): update module github.com/moov-io/base to v0.69.2 (#164)
+
+## v0.5.2 (Released 2026-12-17)
+
+BUILD
+
+- fix(deps): update module github.com/moov-io/base to v0.69.1 (#163)
+
+## v0.5.1 (Released 2026-12-10)
+
+BUILD
+
+- build: update moov-io modules (#162)
+- chore(deps): update go toolchain directive to v1.27.5 (#161)
+- ci: bump the zizmor reusable workflow pin (#160)
+- ci: use Dependabot for GitHub Actions updates (#159)
+- chore(deps): update alpine docker tag to v3.25 (#158)
+
 ## v0.5.0 (Released 2026-12-02)
 
 BUG FIXES

@@ -258,3 +258,10 @@ func TestHelpAndVersionFlags(t *testing.T) {
 		require.NotContains(t, string(got), "starting bankcron")
 	})
 }
+
+func TestEmbeddedTZData(t *testing.T) {
+	cmd := exec.Command("go", "list", "-deps", ".")
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+	require.Contains(t, strings.Fields(string(out)), "time/tzdata")
+}

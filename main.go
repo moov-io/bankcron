@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/moov-io/base"
 	"github.com/moov-io/base/log"
@@ -26,7 +27,7 @@ Exit codes:
 The default timezone is UTC. Set TZ to an IANA timezone (for example
 America/Chicago) to choose the location used to decide the banking day.
 
-The moov/bankcron image includes bankcron, a shell, curl, and tzdata.
+bankcron embeds the IANA timezone database. The moov/bankcron image also includes a shell, curl, and system tzdata.
 `
 
 type cliAction int

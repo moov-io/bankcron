@@ -29,6 +29,7 @@ Moov's mission is to give developers an easy way to create and integrate bank pr
   - [Install](#install)
   - [Command line](#command-line)
   - [Docker](#docker)
+  - [Docker Compose](#docker-compose)
   - [Kubernetes CronJob](#kubernetes-cronjob)
   - [crontab](#crontab)
   - [Output and exit codes](#output-and-exit-codes)
@@ -58,9 +59,12 @@ Or download a release archive for your platform from the [GitHub releases](https
 
 Linux amd64 example:
 
-```
-VERSION=0.4.1
-curl -sSL "https://github.com/moov-io/bankcron/releases/download/v${VERSION}/bankcron_${VERSION}_linux_amd64.tar.gz" | tar -xz
+```sh
+VERSION=0.5.3
+curl -sSLO "https://github.com/moov-io/bankcron/releases/download/v${VERSION}/bankcron_${VERSION}_linux_amd64.tar.gz"
+curl -sSLO "https://github.com/moov-io/bankcron/releases/download/v${VERSION}/bankcron_${VERSION}_checksums.txt"
+grep "bankcron_${VERSION}_linux_amd64.tar.gz" "bankcron_${VERSION}_checksums.txt" | sha256sum -c -
+tar -xzf "bankcron_${VERSION}_linux_amd64.tar.gz"
 sudo mv bankcron /usr/local/bin/
 ```
 
@@ -77,12 +81,15 @@ $ bankcron curl -v -L https://moov.io
 
 ### Docker
 
-We publish a [public Docker image `moov/bankcron`](https://hub.docker.com/r/moov/bankcron/) from Docker Hub and [OpenShift](https://quay.io/repository/moov/bankcron?tab=tags) published as `quay.io/moov/bankcron`.
+We publish the public Docker image [`moov/bankcron`](https://hub.docker.com/r/moov/bankcron/) on Docker Hub. We also publish the OpenShift image [`quay.io/moov/bankcron`](https://quay.io/repository/moov/bankcron?tab=tags) on Quay.io.
 
-The image is a runtime image. The entrypoint is `/bin/bankcron`. It includes a shell, curl, and tzdata, so you can wrap curl directly:
+Each image is a runtime image with entrypoint `/bin/bankcron`. Both images include a shell and `curl`. Starting after `v0.5.3`, `bankcron` embeds the IANA timezone database so non-UTC `TZ` values work for the banking-day check in both images:
 
-```
-docker run --rm -e TZ=America/Chicago moov/bankcron:latest -- curl -v -L https://moov.io
+- `moov/bankcron` is based on Alpine Linux. It includes system `tzdata` and runs as user `moov` (UID `1000`).
+- `quay.io/moov/bankcron` is based on Red Hat UBI 9 minimal. It runs as `root` by default. OpenShift assigns a random UID at runtime. The image does not ship `/usr/share/zoneinfo` for wrapped commands. Run `microdnf reinstall -y tzdata` in a derived image if the wrapped command needs local time.
+
+```sh
+docker run --rm -e TZ=America/Chicago moov/bankcron:v0.5.3 -- curl -v -L https://moov.io
 
 <!doctype html>
 ...
@@ -90,15 +97,31 @@ docker run --rm -e TZ=America/Chicago moov/bankcron:latest -- curl -v -L https:/
 
 A leading `--` after the image name is optional. bankcron removes it before it runs the command.
 
-To wrap a different binary, copy it into a derived image or mount it into the container:
+To wrap a different binary, copy it into a derived image or mount it into the container. The wrapped binary must be executable and compatible with the image base:
 
-```
-FROM moov/bankcron:latest
+- For `moov/bankcron`, use a static binary or an Alpine/musl binary. Mounted files must be readable and executable by UID `1000`.
+- For `quay.io/moov/bankcron`, use a static binary or a glibc-compatible binary.
+
+```dockerfile
+FROM moov/bankcron:v0.5.3
 COPY my-job /usr/local/bin/my-job
 ```
 
+```sh
+docker run --rm -e TZ=America/Chicago -v "$PWD/my-job:/usr/local/bin/my-job:ro" moov/bankcron:v0.5.3 -- my-job
 ```
-docker run --rm -e TZ=America/Chicago -v $PWD/my-job:/usr/local/bin/my-job moov/bankcron:latest -- my-job
+
+### Docker Compose
+
+Use `command` to set the wrapped command:
+
+```yaml
+services:
+  banking-day-job:
+    image: moov/bankcron:v0.5.3
+    environment:
+      TZ: America/Chicago
+    command: ["curl", "-sS", "-L", "https://moov.io"]
 ```
 
 ### Kubernetes CronJob
@@ -118,7 +141,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: job
-              image: moov/bankcron:v0.4.1
+              image: moov/bankcron:v0.5.3
               args: ["curl", "-sS", "-L", "https://moov.io"]
               env:
                 - name: TZ
