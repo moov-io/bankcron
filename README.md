@@ -139,11 +139,14 @@ The schedule can run every calendar day. On weekends and Federal Reserve holiday
 
 bankcron writes its own log lines (startup, skip, and errors) to stderr. The wrapped command's stdin, stdout, and stderr are connected to bankcron's stdin, stdout, and stderr and are streamed while the command runs.
 
+On Unix, when stdin is not a terminal, bankcron runs the command in its own process group, forwards `SIGTERM`, `SIGINT`, `SIGHUP`, and `SIGQUIT` to that process group, and waits for the command to exit. When stdin is a terminal, bankcron keeps the command in the foreground process group and forwards `SIGTERM`. Each signal is forwarded once without escalating to `SIGKILL`.
+
 Exit codes:
 
 - `0` — the command succeeded, or today is not a banking day (bankcron logs `skipping since it's not a banking day` and does not run the command)
 - `1` — bankcron itself failed (for example, no command was given, `TZ` is invalid, or the command could not be started)
 - `N` — the command exited with status `N`
+- `128 + S` — the command was terminated by signal `S` (Unix)
 
 This is a behavior change. Earlier releases buffered the command's stdout and wrote it as one log field on stderr, sent the command's stderr to stdout, discarded stdout when the command failed, and exited `1` for every command failure.
 

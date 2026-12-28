@@ -1,10 +1,12 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"time"
 
 	"github.com/moov-io/base"
@@ -19,9 +21,13 @@ Usage:
   bankcron --version
 
 Exit codes:
-  0  the command succeeded, or today is not a banking day
-  1  bankcron failed (no command, invalid TZ, or the command could not be started)
-  N  the command exited with status N
+  0      the command succeeded, or today is not a banking day
+  1      bankcron failed (no command, invalid TZ, or the command could not be started)
+  N      the command exited with status N
+  128+S  the command was terminated by signal S (Unix)
+
+On Unix, SIGTERM, SIGINT, SIGHUP, and SIGQUIT are forwarded to the running command
+process group (or SIGTERM to the command when stdin is a terminal).
 
 The default timezone is UTC. Set TZ to an IANA timezone (for example
 America/Chicago) to choose the location used to decide the banking day.
@@ -106,6 +112,7 @@ type runner struct {
 	stdout io.Writer
 	stderr io.Writer
 	env    []string
+	sigCh  chan os.Signal
 }
 
 func (r *runner) run() int {
@@ -147,10 +154,52 @@ func (r *runner) run() int {
 		cmd.Env = append(os.Environ(), r.env...)
 	}
 
-	err := cmd.Run()
+	usePgid := configureCmd(cmd)
+
+	sigCh := r.sigCh
+	if sigCh == nil {
+		if sigs := forwardedSignals(usePgid); len(sigs) > 0 {
+			sigCh = make(chan os.Signal, 2)
+			signal.Notify(sigCh, sigs...)
+			defer signal.Stop(sigCh)
+		}
+	}
+
+	if err := cmd.Start(); err != nil {
+		r.logger.Error().LogErrorf("problem running %s: %v", name, err)
+		return 1
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		done <- cmd.Wait()
+	}()
+
+	var err error
+waitLoop:
+	for {
+		select {
+		case err = <-done:
+			break waitLoop
+		case sig := <-sigCh:
+			select {
+			case err = <-done:
+				break waitLoop
+			default:
+			}
+			if sigErr := forwardSignal(cmd.Process, sig, usePgid); sigErr != nil && !errors.Is(sigErr, os.ErrProcessDone) {
+				r.logger.Error().LogErrorf("problem forwarding signal %v to %s: %v", sig, name, sigErr)
+			}
+		}
+	}
+
 	if err != nil {
 		r.logger.Error().LogErrorf("problem running %s: %v", name, err)
-		if exitErr, ok := err.(*exec.ExitError); ok {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			if code, ok := signalExitCode(exitErr); ok {
+				return code
+			}
 			return exitErr.ExitCode()
 		}
 		return 1
