@@ -5,9 +5,12 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -257,6 +260,149 @@ func TestHelpAndVersionFlags(t *testing.T) {
 		require.Contains(t, string(got), "bankcron --version")
 		require.NotContains(t, string(got), "starting bankcron")
 	})
+}
+
+func TestSignalHelperProcess(t *testing.T) {
+	mode := os.Getenv("GO_WANT_SIGNAL_HELPER")
+	if mode == "" {
+		return
+	}
+	if runtime.GOOS == "windows" {
+		os.Exit(0)
+	}
+
+	switch mode {
+	case "self-term":
+		if p, err := os.FindProcess(os.Getpid()); err == nil {
+			_ = p.Signal(syscall.SIGTERM)
+		}
+		time.Sleep(5 * time.Second)
+	case "trap-term":
+		ch := make(chan os.Signal, 1)
+		signal.Notify(ch, syscall.SIGTERM)
+		if readyFile := os.Getenv("BANKCRON_READY_FILE"); readyFile != "" {
+			_ = os.WriteFile(readyFile, []byte("ready"), 0600)
+		}
+		select {
+		case <-ch:
+			_, _ = os.Stdout.WriteString("got-sigterm\n")
+			os.Exit(42)
+		case <-time.After(5 * time.Second):
+			os.Exit(99)
+		}
+	case "run-group":
+		// Run runner.run() with real signal.Notify (sigCh == nil) over a shell job
+		// that spawns a grandchild so we test both real signal delivery and process-group teardown.
+		rr := &runner{
+			logger: log.NewNopLogger(),
+			now:    bankingThursday(),
+			args:   []string{"sh", "-c", "sleep 30 & echo $! > " + os.Getenv("BANKCRON_CHILD_PID_FILE") + "; wait"},
+		}
+		os.Exit(rr.run())
+	default:
+		os.Exit(2)
+	}
+}
+
+func TestRunner_ChildKilledBySignal(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX signals are not supported on Windows")
+	}
+
+	rr := &runner{
+		logger: log.NewNopLogger(),
+		now:    bankingThursday(),
+		args:   []string{os.Args[0], "-test.run=TestSignalHelperProcess"},
+		env:    []string{"GO_WANT_SIGNAL_HELPER=self-term"},
+	}
+	code := rr.run()
+	require.Equal(t, 128+int(syscall.SIGTERM), code)
+}
+
+func TestRunner_ForwardsSIGTERM(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX signals are not supported on Windows")
+	}
+
+	readyFile := filepath.Join(t.TempDir(), "ready")
+	sigCh := make(chan os.Signal, 1)
+	var stdout bytes.Buffer
+
+	rr := &runner{
+		logger: log.NewNopLogger(),
+		now:    bankingThursday(),
+		args:   []string{os.Args[0], "-test.run=TestSignalHelperProcess"},
+		env: []string{
+			"GO_WANT_SIGNAL_HELPER=trap-term",
+			"BANKCRON_READY_FILE=" + readyFile,
+		},
+		stdout: &stdout,
+		sigCh:  sigCh,
+	}
+
+	done := make(chan int, 1)
+	go func() {
+		done <- rr.run()
+	}()
+
+	require.Eventually(t, func() bool {
+		_, err := os.Stat(readyFile)
+		return err == nil
+	}, 5*time.Second, 10*time.Millisecond)
+
+	sigCh <- syscall.SIGTERM
+
+	select {
+	case code := <-done:
+		require.Equal(t, 42, code)
+		require.Contains(t, stdout.String(), "got-sigterm")
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for runner to exit after SIGTERM")
+	}
+}
+
+func TestRunner_ForwardsSIGTERMToProcessGroup(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX signals are not supported on Windows")
+	}
+
+	pidFile := filepath.Join(t.TempDir(), "grandchild.pid")
+	cmd := exec.Command(os.Args[0], "-test.run=TestSignalHelperProcess")
+	cmd.Env = append(os.Environ(),
+		"GO_WANT_SIGNAL_HELPER=run-group",
+		"BANKCRON_CHILD_PID_FILE="+pidFile,
+	)
+	require.NoError(t, cmd.Start())
+
+	var grandchildPID int
+	require.Eventually(t, func() bool {
+		b, err := os.ReadFile(pidFile)
+		if err != nil {
+			return false
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+		if err != nil || pid <= 0 {
+			return false
+		}
+		grandchildPID = pid
+		return true
+	}, 5*time.Second, 10*time.Millisecond)
+
+	require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
+
+	err := cmd.Wait()
+	var exitErr *exec.ExitError
+	require.ErrorAs(t, err, &exitErr)
+	require.Equal(t, 128+int(syscall.SIGTERM), exitErr.ExitCode())
+
+	// Confirm the grandchild process was also terminated by process-group SIGTERM.
+	require.Eventually(t, func() bool {
+		p, err := os.FindProcess(grandchildPID)
+		if err != nil {
+			return true
+		}
+		return p.Signal(syscall.Signal(0)) != nil
+	}, 5*time.Second, 20*time.Millisecond)
 }
 
 func TestEmbeddedTZData(t *testing.T) {
