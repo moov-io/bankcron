@@ -404,3 +404,10 @@ func TestRunner_ForwardsSIGTERMToProcessGroup(t *testing.T) {
 		return p.Signal(syscall.Signal(0)) != nil
 	}, 5*time.Second, 20*time.Millisecond)
 }
+
+func TestEmbeddedTZData(t *testing.T) {
+	cmd := exec.Command("go", "list", "-deps", ".")
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+	require.Contains(t, strings.Fields(string(out)), "time/tzdata")
+}

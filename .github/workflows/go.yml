@@ -42,3 +42,13 @@ jobs:
     - name: Docker Build
       if: runner.os == 'Linux'
       run: make docker
+
+    - name: Docker Timezone Smoke Test
+      if: runner.os == 'Linux'
+      run: |
+        set -euo pipefail
+        for img in moov/bankcron:latest quay.io/moov/bankcron:latest; do
+          out=$(docker run --rm --tmpfs /usr/share/zoneinfo -e TZ=America/Chicago "$img" -- sh -c 'true' 2>&1)
+          echo "$out"
+          echo "$out" | grep -q "location=America/Chicago"
+        done
