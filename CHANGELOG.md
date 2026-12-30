@@ -1,8 +1,12 @@
-## Unreleased
+## v0.5.4 (Released 2026-12-29)
 
 BUG FIXES
 
 - fix: embed the IANA timezone database (`time/tzdata`) so non-UTC `TZ` values work without system zoneinfo files
+
+BUILD
+
+- Update github.com/moov-io/base to v0.69.4 ([#170](https://github.com/moov-io/bankcron/pull/170)).
 
 ## v0.5.3 (Released 2026-12-22)
 
